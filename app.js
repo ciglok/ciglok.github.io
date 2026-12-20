@@ -49,7 +49,10 @@ function render() {
 
   $('#mlist').innerHTML = MENU.map(m => {
     const [name, note] = t.menu[m.id];
-    return `<li><img src="img/m-${m.id}.webp" width="640" height="640" alt="" loading="lazy"><b>${name}</b>${note ? `<small>${note}</small>` : ''}${m.p ? `<span class="pr">${m.p}</span>` : ''}</li>`;
+    const price = m.v
+      ? `<span class="pv">${m.v.map(([k, p]) => `<span><small>${t.sizes[k]}</small><span class="pr">${p}</span></span>`).join('')}</span>`
+      : (m.p ? `<span class="pr">${m.p}</span>` : '');
+    return `<li${m.v ? ' class="multi"' : ''}><img src="img/m-${m.id}.webp" width="640" height="640" alt="" loading="lazy"><span class="mn"><b>${name}</b>${note ? `<small>${note}</small>` : ''}</span>${price}</li>`;
   }).join('');
   $('#facts').innerHTML = t.facts.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
 
@@ -118,9 +121,9 @@ function scenes() {
     const cig = $('#wcig'), lok = $('#wlok');
     const mid = el => el.offsetLeft + el.offsetWidth / 2;
     gsap.timeline({ defaults: { ease: 'power2.inOut', duration: 1 },
-      scrollTrigger: { trigger: '#split', start: 'top top', end: '+=130%', pin: true, scrub: 0.8, anticipatePin: 1, invalidateOnRefresh: true } })
-      .fromTo('#hcig', { clipPath: () => wide() ? 'inset(0% 0% 0% 101%)' : 'inset(101% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }, 0)
-      .fromTo('#hlok', { clipPath: () => wide() ? 'inset(0% 101% 0% 0%)' : 'inset(0% 0% 101% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }, 0)
+      scrollTrigger: { trigger: '#split', start: 'top top', end: '+=100%', pin: true, scrub: 0.8, anticipatePin: 1, invalidateOnRefresh: true } })
+      .fromTo('#hcig', { clipPath: () => wide() ? 'inset(0% 80% 0% 0%)' : 'inset(0% 0% 76% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }, 0)
+      .fromTo('#hlok', { clipPath: () => wide() ? 'inset(0% 0% 0% 80%)' : 'inset(76% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }, 0)
       .fromTo('.half img', { scale: 1.25 }, { scale: 1 }, 0)
       .to(cig, { x: () => (wide() ? innerWidth * .25 : innerWidth * .5) - mid(cig), y: () => wide() ? 0 : -$('#sstage').offsetHeight * .27, scale: .62, color: '#f4e4cc' }, 0)
       .to(lok, { x: () => (wide() ? innerWidth * .75 : innerWidth * .5) - mid(lok), y: () => wide() ? 0 : $('#sstage').offsetHeight * .2, scale: .62, color: '#f6c945' }, 0)
@@ -180,6 +183,7 @@ if (motion) {
   gsap.ticker.add(t => lenis.raf(t * 1000));
   gsap.ticker.lagSmoothing(0);
   lenis.stop();
+  setTimeout(() => lenis.start(), 5000);
 
   ScrollTrigger.create({ start: 0, end: 'max', onUpdate: s => $('#nav').classList.toggle('solid', s.scroll() > 60) });
 
