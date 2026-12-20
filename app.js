@@ -39,6 +39,9 @@ function render() {
 
   $('#band').innerHTML = t.band.map(x => `<span>${x}</span>`).join('').repeat(4);
 
+  $('#strack').setAttribute('aria-label', t.stepsH);
+  /* a tab stop only where the list really scrolls sideways */
+  requestAnimationFrame(() => { const st = $('#strack'); if (st.scrollWidth > st.clientWidth + 2) st.tabIndex = 0; else st.removeAttribute('tabindex'); });
   $('#strack').innerHTML = t.steps.map(([h, p], i) =>
     `<li><span class="n" aria-hidden="true">${i + 1}</span><h3>${h}</h3><p>${p}</p></li>`).join('');
 
@@ -47,12 +50,12 @@ function render() {
     const price = m.v
       ? `<span class="pv">${m.v.map(([k, p]) => `<span><small>${t.sizes[k]}</small><span class="pr">${p}</span></span>`).join('')}</span>`
       : (m.p ? `<span class="pr">${m.p}</span>` : '');
-    return `<li${m.v ? ' class="multi"' : ''}><img src="img/m-${m.id}.webp" width="640" height="640" alt="" loading="lazy"><span class="mn"><b>${name}</b>${note ? `<small>${note}</small>` : ''}</span>${price}</li>`;
+    return `<li${m.v ? ' class="multi"' : ''}><img src="img/m-${m.id}.webp" width="360" height="360" alt="" loading="lazy"><span class="mn"><b>${name}</b>${note ? `<small>${note}</small>` : ''}</span>${price}</li>`;
   }).join('');
   $('#facts').innerHTML = t.facts.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
 
   $('#vlist').innerHTML = '<i class="vline" id="vline"></i>' + QUOTES.map(q =>
-    `<blockquote><b class="yr">${q.y}</b><div><span lang="${q.lang}" translate="no"><span class="q">“</span>${q.t}<span class="q">”</span></span>` +
+    `<blockquote><b class="yr">${q.y}</b><div><span lang="${q.lang}" translate="no"><span class="q">${q.lang === 'de' ? '„' : '“'}</span>${q.t}<span class="q">${q.lang === 'de' ? '“' : '”'}</span></span>` +
     (q.lang !== lang ? `<span class="tl">${q[lang]}</span>` : '') +
     `<cite>${t.cite}</cite></div></blockquote>`).join('');
   $$('.tl[data-t]').forEach(el => { el.hidden = !el.textContent; });
@@ -112,7 +115,7 @@ function scenes() {
     /* hero: only the photo and the wordmark drift; text and buttons stay put */
     gsap.to('#himg', { yPercent: 10, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
     gsap.to('.htitle', { yPercent: -12, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
-    gsap.to('#badge', { rotate: 120, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
+    gsap.to('#spin', { rotate: 120, svgOrigin: '100 100', ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
 
     /* headings rise out of their mask */
     $$('.mh > span').forEach(s => gsap.from(s, { yPercent: 115, duration: 1.2, ease: 'expo.out',
@@ -139,13 +142,17 @@ function scenes() {
     /* the one held moment: the name parts, Cig goes spicy, lok goes sweet, then it rests on the words */
     const cig = $('#wcig'), lok = $('#wlok');
     const mid = el => el.offsetLeft + el.offsetWidth / 2;
+    /* on phones the halves stack: move apart first, then centre, so the letters never cross */
+    const ph = wide() ? 0 : .5;
     gsap.timeline({ defaults: { ease: 'power2.inOut', duration: 1 },
       scrollTrigger: { trigger: '#split', start: 'top top', end: '+=150%', pin: true, scrub: sc, anticipatePin: 1, invalidateOnRefresh: true } })
-      .fromTo('#hcig', { clipPath: () => wide() ? 'inset(0% 80% 0% 0%)' : 'inset(0% 0% 76% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }, 0)
-      .fromTo('#hlok', { clipPath: () => wide() ? 'inset(0% 0% 0% 80%)' : 'inset(76% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }, 0)
+      .fromTo('#hcig', { clipPath: () => wide() ? 'inset(0% 80% 0% 0%)' : 'inset(0% 0% 100% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }, 0)
+      .fromTo('#hlok', { clipPath: () => wide() ? 'inset(0% 0% 0% 80%)' : 'inset(100% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }, 0)
       .fromTo('.half img', { scale: 1.25 }, { scale: 1 }, 0)
-      .to(cig, { x: () => (wide() ? innerWidth * .25 : innerWidth * .5) - mid(cig), y: () => wide() ? 0 : -$('#sstage').offsetHeight * .27, scale: .62, color: '#f4e4cc' }, 0)
-      .to(lok, { x: () => (wide() ? innerWidth * .75 : innerWidth * .5) - mid(lok), y: () => wide() ? 0 : $('#sstage').offsetHeight * .2, scale: .62, color: '#f6c945' }, 0)
+      .to(cig, { y: () => wide() ? 0 : -$('#sstage').offsetHeight * .27, scale: .62, color: '#f4e4cc' }, 0)
+      .to(cig, { x: () => (wide() ? innerWidth * .25 : innerWidth * .5) - mid(cig), duration: 1 - ph }, ph)
+      .to(lok, { y: () => wide() ? 0 : $('#sstage').offsetHeight * .2, scale: .62, color: '#f6c945' }, 0)
+      .to(lok, { x: () => (wide() ? innerWidth * .75 : innerWidth * .5) - mid(lok), duration: 1 - ph }, ph)
       .fromTo('.half figcaption', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: .3, stagger: .08 }, .72)
       .fromTo('.split .tag', { opacity: 0 }, { opacity: 1, duration: .2 }, .8)
       .to({}, { duration: .45 });
@@ -198,7 +205,7 @@ if (motion) {
   gsap.set('[data-in]', { y: 26 }); gsap.set('[data-in]:not(.hcta)', { opacity: 0 });
   gsap.set('#himg', { scale: 1.14 });
   gsap.set('#badge', { scale: .85, opacity: 0, rotate: -30 });
-  const t0 = seen ? 0 : 0.9;
+  const t0 = seen ? 0 : 0.6;
   const intro = gsap.timeline({ defaults: { ease: 'expo.out' }, onComplete: () => gsap.set(ch, { clearProps: 'transform' }) });
   if (seen) gsap.set('#loader', { display: 'none' });
   else intro.to('.lmark', { clipPath: 'inset(0 0% 0 0)', duration: .8, ease: 'power3.inOut' }, 0)
