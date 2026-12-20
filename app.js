@@ -13,11 +13,9 @@ const pick = () => {
   const h = location.hash.slice(1);
   if (LANGS.includes(h)) return h;
   try { const s = localStorage.getItem('ciglok-lang'); if (LANGS.includes(s)) return s; } catch (e) {}
-  const n = (navigator.language || 'de').slice(0, 2).toLowerCase();
-  return LANGS.includes(n) ? n : 'de';
+  return (navigator.languages || [navigator.language || 'de']).map(x => x.slice(0, 2).toLowerCase()).find(x => LANGS.includes(x)) || 'de';
 };
 let lang = pick();
-let words = [];
 
 /* Berlin time, independent of the visitor's clock zone */
 const berlin = () => {
@@ -37,15 +35,12 @@ function render() {
   $('#badgeT').textContent = t.badge;
   $('#badgeN').textContent = t.num;
   $('#score').textContent = t.num;
-
-  $('#saytext').innerHTML = t.say.split(/\s+/).map(w => `<span class="w">${w}</span>`).join(' ');
-  words = $$('#saytext .w');
-  if (!motion) words.forEach(w => w.style.opacity = 1);
+  $('#saytext').textContent = t.say;
 
   $('#band').innerHTML = t.band.map(x => `<span>${x}</span>`).join('').repeat(4);
 
   $('#strack').innerHTML = t.steps.map(([h, p], i) =>
-    `<li><span class="n" aria-hidden="true">${i + 1}</span><span class="k">${t.step} ${i + 1}</span><h3>${h}</h3><p>${p}</p></li>`).join('');
+    `<li><span class="n" aria-hidden="true">${i + 1}</span><h3>${h}</h3><p>${p}</p></li>`).join('');
 
   $('#mlist').innerHTML = MENU.map(m => {
     const [name, note] = t.menu[m.id];
@@ -57,17 +52,21 @@ function render() {
   $('#facts').innerHTML = t.facts.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
 
   $('#vlist').innerHTML = '<i class="vline" id="vline"></i>' + QUOTES.map(q =>
-    `<blockquote><b class="yr">${q.y}</b><div><span lang="${q.lang}"><span class="q">“</span>${q.t}<span class="q">”</span></span>` +
+    `<blockquote><b class="yr">${q.y}</b><div><span lang="${q.lang}" translate="no"><span class="q">“</span>${q.t}<span class="q">”</span></span>` +
     (q.lang !== lang ? `<span class="tl">${q[lang]}</span>` : '') +
     `<cite>${t.cite}</cite></div></blockquote>`).join('');
   $$('.tl[data-t]').forEach(el => { el.hidden = !el.textContent; });
 
   const { day, mins } = berlin();
   const open = mins >= 600 && mins < 1260;
+  const st = open ? t.open : (mins < 600 ? t.before : t.after);
   $('#days').innerHTML = t.days.map((d, i) =>
     `<li class="${i === day ? 'today' : ''}"><span>${d}${i === day ? `<em>${t.today}</em>` : ''}</span><span>${t.hrs}</span></li>`).join('');
-  $('#statusT').textContent = open ? t.open : (mins < 600 ? t.before : t.after);
+  $('#statusT').textContent = st;
   $('#status').classList.toggle('closed', !open);
+  /* the same status rides along in the phone dock (idea: HyperUI announcement strip) */
+  $('#dstat').textContent = st;
+  $('#dstat').classList.toggle('closed', !open);
 }
 
 function setLang(l) {
@@ -84,14 +83,17 @@ function setLang(l) {
   }
 }
 $$('.langs button').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
-
-/* phone dock appears once the hero is left and steps aside at the visit block, which has the same buttons */
-{
-  const dock = $('#dock'), hero = $('.hero'), visit = $('#besuch');
-  const upd = () => dock.classList.toggle('on', scrollY > hero.offsetHeight * 0.8 && visit.getBoundingClientRect().top > innerHeight * 0.6);
-  addEventListener('scroll', upd, { passive: true }); upd();
-}
 addEventListener('hashchange', () => setLang(location.hash.slice(1)));
+
+/* phone dock: shown between the hero and the visit block, which carry the same buttons. No layout reads. */
+if ('IntersectionObserver' in window) {
+  const dock = $('#dock'), seen = new Map();
+  const io = new IntersectionObserver(es => {
+    es.forEach(e => seen.set(e.target, e.isIntersecting));
+    dock.classList.toggle('on', ![...seen.values()].some(Boolean));
+  });
+  [$('.hero'), $('#besuch'), $('.foot')].forEach(el => { seen.set(el, el.classList.contains('hero')); io.observe(el); });
+}
 
 const split = el => { el.innerHTML = [...el.textContent].map(c => `<span class="ch">${c}</span>`).join(''); return $$('.ch', el); };
 
@@ -102,71 +104,68 @@ let ctx, lenis;
 function scenes() {
   if (ctx) ctx.revert();
   ctx = gsap.context(() => {
+    let undo = () => {};
     const wide = () => innerWidth >= 800;
+    /* Lenis already smooths the wheel, so scrubs only add smoothing on touch */
+    const sc = matchMedia('(pointer:fine)').matches ? true : 0.6;
 
-    /* hero leaves with depth */
-    gsap.to('#himg', { yPercent: 12, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
-    gsap.to('.hcopy', { yPercent: -14, opacity: 0, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom 25%', scrub: true } });
+    /* hero: only the photo and the wordmark drift; text and buttons stay put */
+    gsap.to('#himg', { yPercent: 10, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
+    gsap.to('.htitle', { yPercent: -12, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
     gsap.to('#badge', { rotate: 120, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
-
-    /* statement lights up word by word */
-    gsap.to(words, { opacity: 1, stagger: 0.1, ease: 'none',
-      scrollTrigger: { trigger: '#saytext', start: 'top 82%', end: 'bottom 48%', scrub: 0.6 } });
 
     /* headings rise out of their mask */
     $$('.mh > span').forEach(s => gsap.from(s, { yPercent: 115, duration: 1.2, ease: 'expo.out',
       scrollTrigger: { trigger: s.parentNode, start: 'top 90%' } }));
 
-    /* the name parts: Cig goes spicy, lok goes sweet */
+    /* band follows the scroll: speed, direction and lean (idea: React Bits ScrollVelocity) */
+    {
+      const band = $('#band'); band.style.animation = 'none';
+      let bx = 0, dir = -1, sk = 0, half = band.scrollWidth / 2;
+      const bst = ScrollTrigger.create({ trigger: '.band', start: 'top bottom', end: 'bottom top', onRefresh: () => { half = band.scrollWidth / 2; } });
+      const tick = (t, dt) => {
+        if (!bst.isActive || !half) return;
+        const v = bst.getVelocity();
+        if (Math.abs(v) > 40) dir = v > 0 ? -1 : 1;
+        bx = gsap.utils.wrap(-half, 0, bx + dir * (40 + Math.min(Math.abs(v) / 8, 240)) * dt / 1000);
+        sk += (gsap.utils.clamp(-8, 8, -v / 250) - sk) * 0.12;
+        gsap.set(band, { x: bx, skewX: sk });
+      };
+      gsap.ticker.add(tick);
+      /* gsap.context reverts tweens, not ticker callbacks */
+      undo = () => { gsap.ticker.remove(tick); band.style.cssText = ''; };
+    }
+
+    /* the one held moment: the name parts, Cig goes spicy, lok goes sweet, then it rests on the words */
     const cig = $('#wcig'), lok = $('#wlok');
     const mid = el => el.offsetLeft + el.offsetWidth / 2;
     gsap.timeline({ defaults: { ease: 'power2.inOut', duration: 1 },
-      scrollTrigger: { trigger: '#split', start: 'top top', end: '+=100%', pin: true, scrub: 0.8, anticipatePin: 1, invalidateOnRefresh: true } })
+      scrollTrigger: { trigger: '#split', start: 'top top', end: '+=150%', pin: true, scrub: sc, anticipatePin: 1, invalidateOnRefresh: true } })
       .fromTo('#hcig', { clipPath: () => wide() ? 'inset(0% 80% 0% 0%)' : 'inset(0% 0% 76% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }, 0)
       .fromTo('#hlok', { clipPath: () => wide() ? 'inset(0% 0% 0% 80%)' : 'inset(76% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }, 0)
       .fromTo('.half img', { scale: 1.25 }, { scale: 1 }, 0)
       .to(cig, { x: () => (wide() ? innerWidth * .25 : innerWidth * .5) - mid(cig), y: () => wide() ? 0 : -$('#sstage').offsetHeight * .27, scale: .62, color: '#f4e4cc' }, 0)
       .to(lok, { x: () => (wide() ? innerWidth * .75 : innerWidth * .5) - mid(lok), y: () => wide() ? 0 : $('#sstage').offsetHeight * .2, scale: .62, color: '#f6c945' }, 0)
       .fromTo('.half figcaption', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: .3, stagger: .08 }, .72)
-      .fromTo('.split .tag', { opacity: 0 }, { opacity: 1, duration: .2 }, .8);
+      .fromTo('.split .tag', { opacity: 0 }, { opacity: 1, duration: .2 }, .8)
+      .to({}, { duration: .45 });
+    /* the split photos are decoded before the pin arrives, so a fast flick never shows blank halves */
+    ScrollTrigger.create({ trigger: '#split', start: 'top 250%', once: true,
+      onEnter: () => $$('.half img').forEach(i => { i.loading = 'eager'; i.decode && i.decode().catch(() => {}); }) });
 
-    /* steps travel sideways while pinned */
-    const track = $('#strack');
-    const dist = () => Math.max(0, track.scrollWidth - innerWidth);
-    const end = () => '+=' + (dist() + innerHeight * 0.25);
-    gsap.to(track, { x: () => -dist(), ease: 'none',
-      scrollTrigger: { trigger: '#steps', start: 'top top', end, pin: '#spinbox', scrub: 0.8, invalidateOnRefresh: true,
-        onUpdate: s => gsap.set('#sbar', { scaleX: s.progress }) } });
-    gsap.fromTo('.strack .n', { yPercent: 28 }, { yPercent: -8, ease: 'none', scrollTrigger: { trigger: '#steps', start: 'top top', end, scrub: true } });
-
-    /* lokma: arch wipes open, photo drifts inside */
+    /* lokma: the arch wipes open */
     gsap.from('.lclip', { clipPath: 'inset(100% 0% 0% 0% round 999px 999px 28px 28px)', duration: 1.5, ease: 'expo.out', scrollTrigger: { trigger: '#lfig', start: 'top 85%' } });
-    gsap.to('.lclip img', { yPercent: -9, ease: 'none', scrollTrigger: { trigger: '#lfig', start: 'top bottom', end: 'bottom top', scrub: true } });
-    gsap.from('.lead', { y: 30, opacity: 0, duration: 1.1, ease: 'expo.out', scrollTrigger: { trigger: '.lead', start: 'top 90%' } });
 
-    /* menu rows draw in */
-    $$('.mlist li').forEach(li => { gsap.from(li, { y: 44, opacity: 0, duration: 1, ease: 'expo.out', scrollTrigger: { trigger: li, start: 'top 90%' } });
-      gsap.from($('img', li), { scale: 0.4, rotate: -14, duration: 1.2, ease: 'back.out(1.5)', scrollTrigger: { trigger: li, start: 'top 90%' } }); });
-    gsap.from('.facts > div', { y: 30, opacity: 0, duration: 1, ease: 'expo.out', stagger: 0.1, scrollTrigger: { trigger: '#facts', start: 'top 90%' } });
+    /* menu rows arrive quietly */
+    $$('.mlist li').forEach(li => gsap.from(li, { y: 14, opacity: 0, duration: .6, ease: 'power2.out', scrollTrigger: { trigger: li, start: 'top 92%' } }));
 
-    /* rating counts up, quotes rise */
-    const sc = { v: 0 }, dec = T[lang].num.includes(',') ? ',' : '.';
-    gsap.to(sc, { v: 4.7, duration: 1.6, ease: 'power3.out', scrollTrigger: { trigger: '.vscore', start: 'top 85%' },
-      onUpdate: () => $('#score').textContent = sc.v.toFixed(1).replace('.', dec) });
-    gsap.fromTo('#vline', { scaleY: 0 }, { scaleY: 1, ease: 'none', scrollTrigger: { trigger: '.vlist', start: 'top 75%', end: 'bottom 60%', scrub: 0.6 } });
-    $$('.vlist blockquote').forEach(q => gsap.from(q, { y: 50, opacity: 0, duration: 1.1, ease: 'expo.out', scrollTrigger: { trigger: q, start: 'top 86%' } }));
+    /* guest timeline: the line grows with the scroll */
+    gsap.fromTo('#vline', { scaleY: 0 }, { scaleY: 1, ease: 'none', scrollTrigger: { trigger: '.vlist', start: 'top 75%', end: 'bottom 60%', scrub: sc } });
 
-    /* story columns and the love quote */
-    gsap.from('.city', { y: 60, opacity: 0, duration: 1.2, ease: 'expo.out', stagger: 0.15, scrollTrigger: { trigger: '.sgrid', start: 'top 85%' } });
-    gsap.fromTo('.love img', { yPercent: -10 }, { yPercent: 10, ease: 'none', scrollTrigger: { trigger: '.love', start: 'top bottom', end: 'bottom top', scrub: true } });
-    gsap.from('#loveq', { y: 60, opacity: 0, duration: 1.4, ease: 'expo.out', scrollTrigger: { trigger: '#loveq', start: 'top 85%' } });
-
-    /* visit */
-    gsap.from('.days li', { x: -24, opacity: 0, duration: 0.9, ease: 'expo.out', stagger: 0.05, scrollTrigger: { trigger: '.days', start: 'top 88%' } });
-    gsap.from('.addr', { y: 40, opacity: 0, duration: 1.2, ease: 'expo.out', scrollTrigger: { trigger: '.addr', start: 'top 90%' } });
-
-    /* footer wordmark, letter by letter */
-    gsap.from('#fbig .ch', { yPercent: 105, duration: 1.3, ease: 'expo.out', stagger: 0.05, scrollTrigger: { trigger: '.foot', start: 'top 82%' } });
+    /* the close: the name comes back together, the echo of the split */
+    gsap.from('#fbig .ch', { xPercent: i => (i < 3 ? -90 : 90), ease: 'none',
+      scrollTrigger: { trigger: '.foot', start: 'top bottom', end: 'bottom bottom', scrub: sc } });
+    return () => undo();
   });
 }
 
@@ -177,35 +176,52 @@ if (motion) {
   split($('#fbig'));
   $('#fbig').style.overflow = 'clip';
 
-  /* smooth wheel scrolling; touch stays native */
+  /* smooth wheel scrolling; touch stays native. Scrolling is never locked. */
   lenis = new Lenis({ lerp: 0.09, smoothWheel: true });
   lenis.on('scroll', ScrollTrigger.update);
   gsap.ticker.add(t => lenis.raf(t * 1000));
   gsap.ticker.lagSmoothing(0);
-  lenis.stop();
-  setTimeout(() => lenis.start(), 5000);
 
-  ScrollTrigger.create({ start: 0, end: 'max', onUpdate: s => $('#nav').classList.toggle('solid', s.scroll() > 60) });
+  /* nav: solid after the hero top, steps aside on phones while scrolling down; progress hairline (idea: Magic UI scroll-progress) */
+  const nav = $('#nav'), prog = $('#prog');
+  ScrollTrigger.create({ start: 0, end: 'max', onUpdate: s => {
+    const y = s.scroll();
+    nav.classList.toggle('solid', y > 60);
+    nav.classList.toggle('away', s.direction === 1 && y > 500);
+    gsap.set(prog, { scaleX: s.progress });
+  } });
 
-  /* intro: full loader on the first visit of a session, short one after */
+  /* intro: a short wipe on the first visit of a session, none after. Any input finishes it at once. */
   let seen = false; try { seen = sessionStorage.getItem('ciglok-seen') === '1'; sessionStorage.setItem('ciglok-seen', '1'); } catch (e) {}
   gsap.set(ch, { yPercent: 110, rotate: 5 });
-  gsap.set('[data-in]', { y: 26, opacity: 0 });
-  gsap.set('#himg', { scale: 1.18 });
-  gsap.set('#badge', { scale: 0, rotate: -90 });
-  const num = { v: 0 };
-  gsap.timeline({ defaults: { ease: 'expo.out' }, onStart() { if (seen) this.timeScale(2.2); }, onComplete: () => gsap.set(ch, { clearProps: 'transform' }) })
-    .to('.lmark', { clipPath: 'inset(0 0% 0 0)', duration: 1, ease: 'power3.inOut' }, 0)
-    .to(num, { v: 100, duration: 1, ease: 'power2.inOut', onUpdate: () => $('#lnum').textContent = Math.round(num.v) }, 0)
-    .to('#loader', { yPercent: -100, duration: 1, ease: 'expo.inOut' }, 1.15)
-    .add(() => lenis.start(), 1.6)
-    .to('#himg', { scale: innerWidth >= 900 ? 1 : 1.04, duration: 2.6 }, 1.15)
-    .to(ch, { yPercent: 0, rotate: 0, duration: 1.3, stagger: 0.05 }, 1.45)
-    .to('[data-in]', { y: 0, opacity: 1, duration: 1.1, stagger: 0.1 }, 1.7)
-    .to('#badge', { scale: 1, rotate: 0, duration: 1.4, ease: 'back.out(1.6)' }, 2)
-    .set('#loader', { display: 'none' });
+  /* the buttons only rise; fading them would dip their contrast for a moment */
+  gsap.set('[data-in]', { y: 26 }); gsap.set('[data-in]:not(.hcta)', { opacity: 0 });
+  gsap.set('#himg', { scale: 1.14 });
+  gsap.set('#badge', { scale: .85, opacity: 0, rotate: -30 });
+  const t0 = seen ? 0 : 0.9;
+  const intro = gsap.timeline({ defaults: { ease: 'expo.out' }, onComplete: () => gsap.set(ch, { clearProps: 'transform' }) });
+  if (seen) gsap.set('#loader', { display: 'none' });
+  else intro.to('.lmark', { clipPath: 'inset(0 0% 0 0)', duration: .8, ease: 'power3.inOut' }, 0)
+    .to('#loader', { yPercent: -100, duration: .9, ease: 'expo.inOut' }, t0)
+    .set('#loader', { display: 'none' }, t0 + .9);
+  intro.to('#himg', { scale: innerWidth >= 900 ? 1 : 1.04, duration: 2.4 }, t0)
+    .to(ch, { yPercent: 0, rotate: 0, duration: 1.2, stagger: 0.05 }, t0 + .25)
+    .to('[data-in]', { y: 0, opacity: 1, duration: 1, stagger: 0.1 }, t0 + .5)
+    .to('#badge', { scale: 1, opacity: 1, rotate: 0, duration: 1.2 }, t0 + .7);
+  const skip = () => intro.progress(1);
+  ['wheel', 'touchstart', 'keydown'].forEach(ev => addEventListener(ev, skip, { once: true, passive: true }));
 
   scenes();
+
+  /* a tap on a main button throws a few sparks (idea: React Bits ClickSpark) */
+  $$('.btn').forEach(b => b.addEventListener('pointerdown', e => {
+    for (let i = 0; i < 8; i++) {
+      const s = document.createElement('i'), a = i / 8 * Math.PI * 2;
+      s.className = 'spark'; s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px';
+      document.body.append(s);
+      gsap.fromTo(s, { rotation: a * 57.3 + 90 }, { x: Math.cos(a) * 34, y: Math.sin(a) * 34, scaleY: 0, duration: .5, ease: 'power3.out', onComplete: () => s.remove() });
+    }
+  }, { passive: true }));
 
   /* in-page links glide */
   $$('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
